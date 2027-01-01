@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="ko" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>배터리 팩 계산기</title>
+    <!-- Tailwind CSS 로드 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Noto Sans KR -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Noto Sans KR', 'sans-serif'],
+                    },
+                    colors: {
+                        slatebg: {
+                            950: '#090b0e',
+                            900: '#0f1217',
+                            850: '#141820',
+                            800: '#191e27',
+                            700: '#242b38',
+                            600: '#323c4e',
+                        },
+                        volt: {
+                            amber: '#FF8A00',
+                            orange: '#FF6B00',
+                            cyan: '#00D8FF',
+                            emerald: '#10B981',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* 전역 박스 모델 및 모바일 줄바꿈·터치 최적화 */
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+
+        html, body {
+            max-width: 100%;
+            overflow-x: hidden;
+            background-color: #0f1217;
+            color: #f3f4f6;
+            word-break: keep-all;
+            overflow-wrap: break-word;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* 모든 그리드/플렉스 자식이 좁은 화면에서 찌그러지지 않도록 방어 */
+        .grid > *, .flex > * {
+            min-width: 0;
+        }
+
+        /* 모든 버튼 및 클릭 카드 터치 반응성 보장 */
+        button, [role="button"] {
+            cursor: pointer;
+            touch-action: manipulation;
+            user-select: none;
+        }
+
+        /* 커스텀 슬라이더 */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+            width: 100%;
+            touch-action: pan-x;
+        }
+        input[type="range"]::-webkit-slider-runnable-track {
+            height: 8px;
+            border-radius: 999px;
+            background: #242b38;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            background: #00D8FF;
+            border: 3px solid #0f1217;
+            margin-top: -8px;
+            box-shadow: 0 0 12px rgba(0, 216, 255, 0.55);
+            transition: transform 0.15s ease;
+        }
+        input[type="range"].emerald-slider::-webkit-slider-thumb {
+            background: #10B981;
+            box-shadow: 0 0 12px rgba(16, 185, 129, 0.55);
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.1);
+        }
+
+        /* 숫자 입력 화살표 제거 */
+        input[type=number]::-webkit-inner-spin-button,
+        input[type=number]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type=number] {
+            -moz-appearance: textfield;
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-slatebg-900 text-gray-100 antialiased selection:bg-volt-orange selection:text-white pb-16">
+
+    <!-- 상단 헤더: 간략화된 제목 한 줄만 표시 -->
+    <header class="border-b border-slatebg-700/80 bg-slatebg-950">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 py-4 flex items-center gap-3">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-volt-orange to-amber-500 flex items-center justify-center shadow-lg shadow-volt-orange/20 shrink-0">
+                <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                </svg>
+            </div>
+            <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white whitespace-nowrap">배터리 팩 계산기</h1>
+        </div>
+    </header>
+
+    <!-- 메인 컨테이너 -->
+    <main class="max-w-5xl mx-auto px-4 sm:px-6 pt-5 space-y-6">
+
+        <!-- STEP 1: 소비전력 및 목표 사용 시간 설정 -->
+        <section class="bg-slatebg-800 border border-slatebg-700 rounded-2xl p-4 sm:p-6 shadow-xl space-y-5">
+            <div class="flex items-center gap-2 flex-wrap">
+                <span class="px-2.5 py-0.5 text-xs font-bold rounded-md bg-cyan-500/20 text-volt-cyan border border-cyan-500/30 shrink-0 whitespace-nowrap">STEP 1</span>
+                <h2 class="text-base sm:text-lg font-bold text-white">소비전력 및 목표 사용 시간 설정</h2>
+            </div>
+
+            <!-- 2열 입력 그리드: 좌측 소비전력(W), 우측 목표 사용 시간(h) -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+
+                <!-- 1-1. 부하 소비전력(W) 설정 카드 -->
+                <div class="space-y-3.5 p-4 rounded-xl bg-slatebg-900/90 border border-cyan-500/40 flex flex-col justify-between">
+                    <div class="space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <label for="powerInput" class="text-sm font-semibold text-gray-200 flex items-center gap-2 whitespace-nowrap">
+                                <span class="w-2.5 h-2.5 rounded-full bg-volt-cyan shrink-0"></span>
+                                부하 소비전력 (W)
+                            </label>
+                            <div class="relative flex items-center w-36 sm:w-40 shrink-0">
+                                <input type="number" id="powerInput" min="0" max="50000" step="10" value="1000"
+                                    class="w-full bg-slatebg-800 border border-slatebg-600 focus:border-volt-cyan rounded-xl pl-3 pr-8 py-2 text-right font-mono font-bold text-volt-cyan text-lg focus:outline-none">
+                                <span class="absolute right-3 text-sm font-bold text-gray-400">W</span>
+                            </div>
+                        </div>
+
+                        <input type="range" id="powerSlider" min="10" max="5000" step="10" value="1000" class="w-full">
+                    </div>
+
+                    <div class="space-y-1.5 pt-1">
+                        <div class="text-[11px] text-gray-400">빠른 소비전력 선택:</div>
+                        <div class="flex flex-wrap gap-1.5">
+                            <button type="button" data-watt="100" class="watt-preset px-2.5 py-1.5 text-xs font-mono font-semibold rounded-lg bg-slatebg-800 border border-slatebg-600 text-gray-200 transition whitespace-nowrap">100W</button>
+                            <button type="button" data-watt="300" class="watt-preset px-2.5 py-1.5 text-xs font-mono font-semibold rounded-lg bg-slatebg-800 border border-slatebg-600 text-gray-200 transition whitespace-nowrap">300W</button>
+                            <button type="button" data-watt="500" class="watt-preset px-2.5 py-1.5 text-xs font-mono font-semibold rounded-lg bg-slatebg-800 border border-slatebg-600 text-gray-200 transition whitespace-nowrap">500W</button>
+                            <button type="button" data-watt="1000" class="watt-preset px-2.5 py-1.5 text-xs font-mono font-semibold rounded-lg bg-slatebg-800 border border-slatebg-600 text-gray-200 transition whitespace-nowrap">1kW</button>
+                            <button type="button" data-watt="1500" class="watt-preset px-2.5 py-1.5 text-xs font-mono font-semibold rounded-lg bg-slatebg-800 border border-slatebg-600 text-gray-200 transition whitespace-nowrap">1.5kW</button>
+                            <button type="button" data-watt="2000" class="watt-preset px-2.5 py-1.5 text-xs font-mono font-semibold rounded-lg bg-slatebg-800 border border-slatebg-600 text-gray-200 transition whitespace-nowrap">2kW</button>
+                            <button type="button" data-watt="3000" class="watt-preset px-2.5 py-1.5 text-xs font-mono font-semibold rounded-lg bg-slatebg-800 border border-slatebg-600 text-gray-200 transition whitespace-nowrap">3kW</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 1-2. 목표 사용 시간(h) 설정 카드 -->
+                <div class="space-y-3.5 p-4 rounded-xl bg-slatebg-900/90 border border-emerald-500/40 flex flex-col justify-between">
+                    <div class="space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <label for="targetHoursInput" class="text-sm font-semibold text-gray-200 flex items-center gap-2 whitespace-nowrap">
+                                <span class="w-2.5 h-2.5 rounded-full bg-volt-emerald shrink-0"></span>
+                                목표 사용 시간 (h)
+                            </label>
+                            <div class="relative flex items-center w-36 sm:w-40 shrink-0">
+                                <input type="number" id="targetHoursInput" min="0.1" max="100" step="0.5" value="2"
+                                    class="w-full bg-slatebg-800 border border-slatebg-600 focus:border-volt-emerald rounded-xl pl-3 pr-11 py-2 text-right font-mono font-bold text-volt-emerald text-lg focus:outline-none">
+                                <span class="absolute right-3 text-xs font-bold text-gray-400">시간</span>
+                            </div>
+                        </div>
+
+                        <input type="range" id="hoursSlider" min="0.5" max="24" step="0.5" value="2" class="w-full emerald-slider">
+                    </div>
+
+                    <div class="space-y-1.5 pt-1">
+                        <div class="text-[11px] text-gray-400">빠른 사용 시간 선택:</div>
+                        <div class="flex flex-wrap gap-1.5">
+                            <button type="button" data-hours="1" class="hour-preset px-3 py-1.5 text-xs font-mono font-semibold rounded-lg bg-slatebg-800 border border-slatebg-600 text-gray-200 transition whitespace-nowrap">1h</button>
+                            <button type="button" data-hours="2" class="hour-preset px-3 py-1.5 text-xs font-mono font-semibold rounded-lg bg-slatebg-800 border border-slatebg-600 text-gray-200 transition whitespace-nowrap">2h</button>
+                            <button type="button" data-hours="3" class="hour-preset px-3 py-1.5 text-xs font-mono font-semibold rounded-lg bg-slatebg-800 border border-slatebg-600 text-gray-200 transition whitespace-nowrap">3h</button>
+                            <button type="button" data-hours="5" class="hour-preset px-3 py-1.5 text-xs font-mono font-semibold rounded-lg bg-slatebg-800 border border-slatebg-600 text-gray-200 transition whitespace-nowrap">5h</button>
+                            <button type="button" data-hours="8" class="hour-preset px-3 py-1.5 text-xs font-mono font-semibold rounded-lg bg-slatebg-800 border border-slatebg-600 text-gray-200 transition whitespace-nowrap">8h</button>
+                            <button type="button" data-hours="10" class="hour-preset px-3 py-1.5 text-xs font-mono font-semibold rounded-lg bg-slatebg-800 border border-slatebg-600 text-gray-200 transition whitespace-nowrap">10h</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 하단 보정 옵션 버튼 (변환 효율 & 방전심도 DoD) 및 배터리 실소모 전력 요약 -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 bg-slatebg-900/90 border border-slatebg-700 p-3.5 rounded-xl items-center">
+                <!-- 시스템 변환 효율 버튼 그룹 -->
+                <div class="lg:col-span-5 space-y-1.5">
+                    <div class="text-[11px] text-gray-400">시스템 변환 효율:</div>
+                    <div class="grid grid-cols-4 gap-1.5">
+                        <button type="button" data-eff="100" class="eff-preset py-1.5 px-1 text-xs font-mono font-bold rounded-lg border transition whitespace-nowrap">100%</button>
+                        <button type="button" data-eff="95" class="eff-preset py-1.5 px-1 text-xs font-mono font-bold rounded-lg border transition whitespace-nowrap">95%</button>
+                        <button type="button" data-eff="90" class="eff-preset py-1.5 px-1 text-xs font-mono font-bold rounded-lg border transition whitespace-nowrap">90%</button>
+                        <button type="button" data-eff="85" class="eff-preset py-1.5 px-1 text-xs font-mono font-bold rounded-lg border transition whitespace-nowrap">85%</button>
+                    </div>
+                </div>
+
+                <!-- 방전심도 (DoD) 버튼 그룹 -->
+                <div class="lg:col-span-4 space-y-1.5">
+                    <div class="text-[11px] text-gray-400">방전심도 (DoD):</div>
+                    <div class="grid grid-cols-4 gap-1.5">
+                        <button type="button" data-dod="0.80" class="dod-preset py-1.5 px-1 text-xs font-mono font-bold rounded-lg border transition whitespace-nowrap">80%</button>
+                        <button type="button" data-dod="0.85" class="dod-preset py-1.5 px-1 text-xs font-mono font-bold rounded-lg border transition whitespace-nowrap">85%</button>
+                        <button type="button" data-dod="0.90" class="dod-preset py-1.5 px-1 text-xs font-mono font-bold rounded-lg border transition whitespace-nowrap">90%</button>
+                        <button type="button" data-dod="1.00" class="dod-preset py-1.5 px-1 text-xs font-mono font-bold rounded-lg border transition whitespace-nowrap">100%</button>
+                    </div>
+                </div>
+
+                <!-- 배터리 측 실제 요구 출력 요약 -->
+                <div class="lg:col-span-3 bg-slatebg-800/90 border border-slatebg-700 rounded-xl px-3.5 py-2.5 flex lg:flex-col items-center lg:items-end justify-between lg:justify-center">
+                    <span class="text-[11px] text-gray-400 whitespace-nowrap">배터리 실요구 출력</span>
+                    <span id="batteryActualWattBadge" class="font-mono font-extrabold text-base sm:text-lg text-volt-cyan whitespace-nowrap">1,000 W</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- STEP 2: 12V ~ 72V 전압별 핵심 스펙 한눈에 비교 -->
+        <section class="bg-slatebg-800 border border-slatebg-700 rounded-2xl p-4 sm:p-6 shadow-xl space-y-4">
+            <div class="space-y-1.5">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <span class="px-2.5 py-0.5 text-xs font-bold rounded-md bg-volt-orange/20 text-volt-orange border border-volt-orange/30 shrink-0 whitespace-nowrap">STEP 2</span>
+                    <h2 class="text-base sm:text-lg font-bold text-white">12V ~ 72V 전압별 핵심 스펙 한눈에 비교</h2>
+                </div>
+                <p class="text-xs text-gray-400">
+                    소비전력 <span id="step2WattSummary" class="text-volt-cyan font-mono font-bold">1,000W</span> · <span id="step2HoursSummary" class="text-volt-emerald font-mono font-bold">2시간</span> 사용 시 전압별 <strong class="text-gray-200">방전 전류, 필요 용량, 권장 전선, 권장 BMS</strong> 비교입니다. 카드를 터치하면 아래 상세 리포트가 갱신됩니다.
+                </p>
+            </div>
+
+            <!-- 전압별 2열 비교 카드 그리드 -->
+            <div id="voltageComparisonGrid" class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                <!-- JS에서 12V, 24V, 36V, 48V, 60V, 72V 카드 동적 렌더링 -->
+            </div>
+        </section>
+
+        <!-- STEP 3: 선택 전압의 배선 & BMS 상세 선정 리포트 -->
+        <section id="step3Section" class="bg-slatebg-800 border border-slatebg-700 rounded-2xl p-4 sm:p-6 shadow-xl space-y-5">
+            <!-- 섹션 타이틀 & 리튬이온 / 리튬인산철 전환 탭 -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-slatebg-700/80">
+                <div class="space-y-1">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="px-2.5 py-0.5 text-xs font-bold rounded-md bg-emerald-500/20 text-volt-emerald border border-emerald-500/30 shrink-0 whitespace-nowrap">STEP 3</span>
+                        <h2 class="text-base sm:text-lg font-bold text-white">선택 전압의 배선 & BMS 상세 선정 리포트</h2>
+                    </div>
+                    <p class="text-xs text-gray-400">
+                        선택된 <span id="step3VoltLabel" class="text-volt-orange font-bold font-mono">48V 급 (13S · 48.1V)</span> 기준 실전 부품(BMS·전선·커넥터·차단기) 구매 가이드입니다.
+                    </p>
+                </div>
+
+                <!-- 리튬이온 (3.7V 직렬) / 리튬인산철 (3.2V 직렬) 전환 버튼 -->
+                <div class="grid grid-cols-2 gap-1.5 bg-slatebg-900 p-1.5 rounded-xl border border-slatebg-700 shrink-0">
+                    <button type="button" data-chem="liion" class="chem-tab-btn px-3 py-2 rounded-lg text-xs font-bold transition whitespace-nowrap">
+                        리튬이온 (3.7V 직렬)
+                    </button>
+                    <button type="button" data-chem="lifepo4" class="chem-tab-btn px-3 py-2 rounded-lg text-xs font-bold transition whitespace-nowrap">
+                        리튬인산철 (3.2V 직렬)
+                    </button>
+                </div>
+            </div>
+
+            <!-- 1. 핵심 요약 지표 4칸 (연속 방전 전류 / 피크 안전 설계 전류 / 최소 필요 용량 / 총 전력량) -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div class="bg-slatebg-900/90 border border-volt-orange/40 rounded-xl p-3.5 space-y-1">
+                    <div class="text-[11px] text-gray-400">연속 방전 전류</div>
+                    <div id="repContinuousAmp" class="text-xl sm:text-2xl font-extrabold font-mono text-volt-orange">20.79 A</div>
+                    <div id="repActualVoltNote" class="text-[11px] font-mono text-gray-500">기준 전압 48.1V (13S)</div>
+                </div>
+
+                <div class="bg-slatebg-900/90 border border-slatebg-700 rounded-xl p-3.5 space-y-1">
+                    <div class="text-[11px] text-gray-400">안전 설계 전류 (1.35배)</div>
+                    <div id="repSafeDesignAmp" class="text-xl sm:text-2xl font-extrabold font-mono text-amber-400">28.1 A</div>
+                    <div class="text-[11px] text-gray-500">기동 피크·발열 마진</div>
+                </div>
+
+                <div class="bg-slatebg-900/90 border border-emerald-500/40 rounded-xl p-3.5 space-y-1">
+                    <div class="text-[11px] text-gray-400">최소 필요 용량 (Ah)</div>
+                    <div id="repRequiredAh" class="text-xl sm:text-2xl font-extrabold font-mono text-volt-emerald">48.9 Ah</div>
+                    <div id="repDodNote" class="text-[11px] text-gray-500">DoD 85% 반영</div>
+                </div>
+
+                <div class="bg-slatebg-900/90 border border-cyan-500/35 rounded-xl p-3.5 space-y-1">
+                    <div class="text-[11px] text-gray-400">총 팩 전력량 (Wh)</div>
+                    <div id="repRequiredWh" class="text-xl sm:text-2xl font-extrabold font-mono text-volt-cyan">2,353 Wh</div>
+                    <div id="repHoursNote" class="text-[11px] text-gray-500">2시간 구동 기준</div>
+                </div>
+            </div>
+
+            <!-- 2. BMS 스펙 추천 카드 & 배선·커넥터 추천 카드 (2열 배치) -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+
+                <!-- BMS 스펙 추천 카드 -->
+                <div class="bg-slatebg-900/90 border border-slatebg-700 rounded-2xl p-4 sm:p-5 space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slatebg-800">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-volt-orange shrink-0"></span>
+                            <h3 class="text-sm sm:text-base font-bold text-white">BMS 스펙 추천</h3>
+                        </div>
+                        <span id="repChemBadge" class="text-[11px] sm:text-xs font-bold px-2.5 py-1 rounded-md bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 whitespace-nowrap shrink-0">
+                            리튬이온 3.7V 기준
+                        </span>
+                    </div>
+
+                    <div class="space-y-2.5">
+                        <div class="flex flex-col gap-1 bg-slatebg-800/80 border border-slatebg-700/80 rounded-xl px-3.5 py-2.5">
+                            <span class="text-[11px] text-gray-400">직렬 구성 (Series)</span>
+                            <span id="repBmsSeries" class="text-sm sm:text-base font-extrabold font-mono text-white">13S (공칭 48.1V)</span>
+                        </div>
+
+                        <div class="flex flex-col gap-1 bg-volt-orange/10 border border-volt-orange/40 rounded-xl px-3.5 py-3">
+                            <span class="text-[11px] font-semibold text-gray-300">권장 BMS 방전 정격</span>
+                            <span id="repBmsRating" class="text-base sm:text-lg font-extrabold font-mono text-volt-orange">13S 30A 이상 BMS</span>
+                        </div>
+
+                        <div class="flex flex-col gap-1 bg-slatebg-800/80 border border-slatebg-700/80 rounded-xl px-3.5 py-2.5">
+                            <span class="text-[11px] text-gray-400">권장 충전 전류 (0.2C~0.5C)</span>
+                            <span id="repChargeCurrent" class="text-sm font-bold font-mono text-cyan-300">9.8A ~ 24.5A</span>
+                        </div>
+                    </div>
+
+                    <p class="text-[11px] text-gray-500 leading-relaxed">
+                        * 모터·인버터 기동 시 순간 돌입전류를 감안해 연속 방전 전류의 1.35배 이상 여유를 둔 표준 시중 BMS 정격을 추천합니다.
+                    </p>
+                </div>
+
+                <!-- 배선 & 커넥터 추천 카드 -->
+                <div class="bg-slatebg-900/90 border border-slatebg-700 rounded-2xl p-4 sm:p-5 space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slatebg-800">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-volt-cyan shrink-0"></span>
+                            <h3 class="text-sm sm:text-base font-bold text-white">배선 & 커넥터 추천</h3>
+                        </div>
+                        <span class="text-[11px] sm:text-xs font-mono text-gray-400 bg-slatebg-800 px-2.5 py-1 rounded-md border border-slatebg-700 whitespace-nowrap shrink-0">
+                            실리콘 고내열선 기준
+                        </span>
+                    </div>
+
+                    <div class="space-y-2.5">
+                        <div class="flex flex-col gap-1 bg-cyan-500/10 border border-cyan-500/40 rounded-xl px-3.5 py-3">
+                            <span class="text-[11px] font-semibold text-gray-300">실리콘 전선 권장 규격</span>
+                            <span id="repWireGauge" class="text-base sm:text-lg font-extrabold font-mono text-volt-cyan">12 AWG (4 SQ)</span>
+                        </div>
+
+                        <div class="flex flex-col gap-1 bg-slatebg-800/80 border border-slatebg-700/80 rounded-xl px-3.5 py-2.5">
+                            <span class="text-[11px] text-gray-400">권장 전원 커넥터</span>
+                            <span id="repConnector" class="text-sm font-bold font-mono text-white">XT60 (연속 30A / 피크 60A)</span>
+                        </div>
+
+                        <div class="flex flex-col gap-1 bg-slatebg-800/80 border border-slatebg-700/80 rounded-xl px-3.5 py-2.5">
+                            <span class="text-[11px] text-gray-400">권장 퓨즈 / DC 차단기</span>
+                            <span id="repFuseBreaker" class="text-sm font-bold font-mono text-volt-amber">30A ~ 35A DC 차단기 / 퓨즈</span>
+                        </div>
+                    </div>
+
+                    <p class="text-[11px] text-gray-500 leading-relaxed">
+                        * 배선 왕복 거리가 2m를 초과할 경우 전압 강하와 발열 억제를 위해 한 단계 이상 굵은 전선을 선택하세요.
+                    </p>
+                </div>
+            </div>
+
+            <!-- 3. 팩 용량 구성 참고 박스 (모바일 가독성을 위해 줄바꿈 정돈) -->
+            <div class="bg-slatebg-900 border border-emerald-500/30 rounded-xl p-3.5 sm:p-4 space-y-2">
+                <div class="flex items-center gap-2 text-xs font-bold text-emerald-300">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <span>필요 용량(<span id="repRefAh" class="font-mono">48.9Ah</span>) 셀 구성 참고</span>
+                </div>
+                <div id="repCellParallelSummary" class="text-xs sm:text-sm font-mono text-gray-200 space-y-1 pl-1">
+                    <div>• 리튬이온 21700(5Ah) 기준: <strong class="text-volt-cyan">13S 10P</strong></div>
+                    <div>• 인산철 32700(6Ah) 기준: <strong class="text-volt-emerald">16S 9P</strong> / 각형 100Ah: <strong class="text-volt-emerald">16S 1P</strong></div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        (function () {
+            'use strict';
+
+            // 전역 상태 객체
+            const state = {
+                loadPower: 1000,         // STEP 1: 부하 소비전력 (W)
+                targetHours: 2,          // STEP 1: 목표 사용 시간 (h)
+                efficiency: 100,         // STEP 1: 시스템 변환 효율 (%)
+                dod: 0.85,               // STEP 1: 방전심도 (0.80 ~ 1.00)
+                selectedVoltage: 48,     // STEP 2에서 선택된 전압 급수 (12, 24, 36, 48, 60, 72)
+                chemistry: 'liion'       // STEP 3: 'liion' (3.7V) | 'lifepo4' (3.2V)
+            };
+
+            const PRESET_VOLTAGES = [12, 24, 36, 48, 60, 72];
+            const BMS_STANDARD_RATINGS = [20, 30, 40, 60, 80, 100, 120, 150, 200, 250, 300];
+
+            // 안전한 DOM 조회 유틸리티
+            function byId(id) {
+                return document.getElementById(id);
+            }
+
+            function setText(id, text) {
+                const el = byId(id);
+                if (el) el.textContent = text;
+            }
+
+            // 전압 급수에 따른 리튬이온(3.7V) & 리튬인산철(3.2V) 직렬 수 및 실제 공칭 전압
+            function getPackVoltageInfo(nominalV, chem) {
+                const liionSeriesMap = { 12: 3, 24: 7, 36: 10, 48: 13, 60: 16, 72: 20 };
+                const lifepo4SeriesMap = { 12: 4, 24: 8, 36: 12, 48: 16, 60: 20, 72: 24 };
+
+                const liionS = liionSeriesMap[nominalV] || Math.max(1, Math.round(nominalV / 3.7));
+                const lifepo4S = lifepo4SeriesMap[nominalV] || Math.max(1, Math.round(nominalV / 3.2));
+
+                if (chem === 'lifepo4') {
+                    return {
+                        series: lifepo4S,
+                        actualV: Number((lifepo4S * 3.2).toFixed(1)),
+                        liionS: liionS,
+                        lifepo4S: lifepo4S
+                    };
+                }
+                return {
+                    series: liionS,
+                    actualV: Number((liionS * 3.7).toFixed(1)),
+                    liionS: liionS,
+                    lifepo4S: lifepo4S
+                };
+            }
+
+            // 시중 표준 BMS 정격(A) 추천 함수 (연속 방전 전류 * 1.35 안전 마진 반영)
+            function getRecommendedBms(continuousAmp) {
+                if (continuousAmp <= 0) return { rating: 20, label: '20A급', safeAmp: 0 };
+                const safeAmp = continuousAmp * 1.35;
+                const matched = BMS_STANDARD_RATINGS.find(function (r) { return r >= safeAmp; });
+                const rating = matched || Math.ceil(safeAmp / 50) * 50;
+                return {
+                    rating: rating,
+                    label: rating + 'A급',
+                    safeAmp: safeAmp
+                };
+            }
+
+            // 전류(A)별 실리콘 전선 규격(AWG / SQ), 커넥터, 차단기/퓨즈 매핑
+            function getWiringAndConnectorSpec(continuousAmp) {
+                if (continuousAmp <= 15) {
+                    return {
+                        wire: '14 AWG (2.5 SQ)',
+                        connector: 'XT60 (연속 30A / 피크 60A)',
+                        fuse: '20A DC 차단기 / 퓨즈'
+                    };
+                } else if (continuousAmp <= 25) {
+                    return {
+                        wire: '12 AWG (4 SQ)',
+                        connector: 'XT60 (연속 30A / 피크 60A)',
+                        fuse: '30A ~ 35A DC 차단기 / 퓨즈'
+                    };
+                } else if (continuousAmp <= 40) {
+                    return {
+                        wire: '10 AWG (6 SQ)',
+                        connector: 'XT90 / 앤더슨 SB50 (50A)',
+                        fuse: '50A DC 차단기 / 퓨즈'
+                    };
+                } else if (continuousAmp <= 60) {
+                    return {
+                        wire: '8 AWG (10 SQ)',
+                        connector: 'XT90-S / 앤더슨 SB50 (50~60A)',
+                        fuse: '75A ~ 80A DC 차단기 / 퓨즈'
+                    };
+                } else if (continuousAmp <= 90) {
+                    return {
+                        wire: '6 AWG (16 SQ)',
+                        connector: 'QS8 / AS150 / 앤더슨 SB120',
+                        fuse: '100A ~ 125A DC 차단기 / 퓨즈'
+                    };
+                } else if (continuousAmp <= 130) {
+                    return {
+                        wire: '4 AWG (25 SQ)',
+                        connector: 'AS150 / 앤더슨 SB175',
+                        fuse: '150A ~ 175A DC 차단기 / 퓨즈'
+                    };
+                } else if (continuousAmp <= 180) {
+                    return {
+                        wire: '2 AWG (35 SQ)',
+                        connector: '앤더슨 SB175 / M8 압착 러그',
+                        fuse: '200A ~ 250A DC 차단기 / 퓨즈'
+                    };
+                } else {
+                    const fuseA = Math.ceil((continuousAmp * 1.25) / 10) * 10;
+                    return {
+                        wire: '1/0 AWG (50 SQ 이상)',
+                        connector: '앤더슨 SB350 / 동 부스바 직결',
+                        fuse: fuseA + 'A 이상 DC 차단기 / ANL 퓨즈'
+                    };
+                }
+            }
+
+            // STEP 1 프리셋 버튼 활성화 스타일 동기화
+            function updateStep1PresetStyles() {
+                document.querySelectorAll('.watt-preset').forEach(function (btn) {
+                    const w = Number(btn.getAttribute('data-watt'));
+                    if (Math.abs(state.loadPower - w) < 0.01) {
+                        btn.className = 'watt-preset px-2.5 py-1.5 text-xs font-mono font-bold rounded-lg bg-volt-cyan text-slatebg-950 border border-volt-cyan shadow transition whitespace-nowrap';
+                    } else {
+                        btn.className = 'watt-preset px-2.5 py-1.5 text-xs font-mono font-semibold rounded-lg bg-slatebg-800 hover:bg-slatebg-700 border border-slatebg-600 text-gray-200 transition whitespace-nowrap';
+                    }
+                });
+
+                document.querySelectorAll('.hour-preset').forEach(function (btn) {
+                    const h = Number(btn.getAttribute('data-hours'));
+                    if (Math.abs(state.targetHours - h) < 0.01) {
+                        btn.className = 'hour-preset px-3 py-1.5 text-xs font-mono font-bold rounded-lg bg-volt-emerald text-slatebg-950 border border-volt-emerald shadow transition whitespace-nowrap';
+                    } else {
+                        btn.className = 'hour-preset px-3 py-1.5 text-xs font-mono font-semibold rounded-lg bg-slatebg-800 hover:bg-slatebg-700 border border-slatebg-600 text-gray-200 transition whitespace-nowrap';
+                    }
+                });
+
+                document.querySelectorAll('.eff-preset').forEach(function (btn) {
+                    const eff = Number(btn.getAttribute('data-eff'));
+                    if (state.efficiency === eff) {
+                        btn.className = 'eff-preset py-1.5 px-1 text-xs font-mono font-extrabold rounded-lg bg-volt-cyan/20 text-volt-cyan border border-volt-cyan transition whitespace-nowrap';
+                    } else {
+                        btn.className = 'eff-preset py-1.5 px-1 text-xs font-mono font-bold rounded-lg bg-slatebg-800 hover:bg-slatebg-700 text-gray-300 border border-slatebg-600 transition whitespace-nowrap';
+                    }
+                });
+
+                document.querySelectorAll('.dod-preset').forEach(function (btn) {
+                    const dodVal = Number(btn.getAttribute('data-dod'));
+                    if (Math.abs(state.dod - dodVal) < 0.001) {
+                        btn.className = 'dod-preset py-1.5 px-1 text-xs font-mono font-extrabold rounded-lg bg-volt-emerald/20 text-volt-emerald border border-volt-emerald transition whitespace-nowrap';
+                    } else {
+                        btn.className = 'dod-preset py-1.5 px-1 text-xs font-mono font-bold rounded-lg bg-slatebg-800 hover:bg-slatebg-700 text-gray-300 border border-slatebg-600 transition whitespace-nowrap';
+                    }
+                });
+            }
+
+            // STEP 2: 12V ~ 72V 비교 카드 렌더링 (화학계열 선택 전 단계이므로 S 표기 제외, 순수 공칭 전압 기준 계산)
+            function renderVoltageComparisonCards(batteryPower) {
+                const grid = byId('voltageComparisonGrid');
+                if (!grid) return;
+
+                grid.innerHTML = PRESET_VOLTAGES.map(function (nomV) {
+                    const amp = nomV > 0 ? batteryPower / nomV : 0;
+                    const requiredAh = state.dod > 0 ? (amp * state.targetHours) / state.dod : amp * state.targetHours;
+                    const wiring = getWiringAndConnectorSpec(amp);
+                    const bms = getRecommendedBms(amp);
+                    const isSelected = state.selectedVoltage === nomV;
+
+                    const cardBorder = isSelected
+                        ? 'border-volt-orange bg-volt-orange/10 shadow-lg shadow-volt-orange/10'
+                        : 'border-slatebg-700 bg-slatebg-900/85 hover:border-slatebg-600';
+
+                    const badgeHtml = isSelected
+                        ? '<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-volt-orange text-white whitespace-nowrap">선택됨</span>'
+                        : '<span class="text-[11px] font-medium px-2.5 py-0.5 rounded-md bg-slatebg-800 text-gray-400 whitespace-nowrap">상세 보기</span>';
+
+                    const ampColor = isSelected ? 'text-volt-orange' : 'text-volt-cyan';
+
+                    return (
+                        '<button type="button" data-select-volt="' + nomV + '" ' +
+                        'class="volt-compare-card w-full text-left rounded-2xl border p-4 transition-all space-y-3 ' + cardBorder + '">' +
+                            '<div class="flex items-center justify-between gap-2 pb-2 border-b border-slatebg-800">' +
+                                '<div class="flex items-center gap-2 flex-wrap">' +
+                                    '<span class="text-base sm:text-lg font-extrabold text-white whitespace-nowrap">' + nomV + 'V 급</span>' +
+                                    '<span class="text-xs font-mono text-gray-400 whitespace-nowrap">(공칭 ' + nomV + 'V)</span>' +
+                                '</div>' +
+                                badgeHtml +
+                            '</div>' +
+                            '<div class="grid grid-cols-2 gap-2.5">' +
+                                '<div class="bg-slatebg-950/80 border border-slatebg-800 rounded-xl px-3 py-2">' +
+                                    '<div class="text-[11px] text-gray-400">연속 방전 전류</div>' +
+                                    '<div class="text-sm sm:text-base font-extrabold font-mono ' + ampColor + ' mt-0.5 whitespace-nowrap">' +
+                                        amp.toFixed(2) + ' A' +
+                                    '</div>' +
+                                '</div>' +
+                                '<div class="bg-slatebg-950/80 border border-slatebg-800 rounded-xl px-3 py-2">' +
+                                    '<div class="text-[11px] text-gray-400">필요 용량 (' + state.targetHours + 'h)</div>' +
+                                    '<div class="text-sm sm:text-base font-extrabold font-mono text-volt-emerald mt-0.5 whitespace-nowrap">' +
+                                        requiredAh.toFixed(1) + ' Ah' +
+                                    '</div>' +
+                                '</div>' +
+                                '<div class="bg-slatebg-950/80 border border-slatebg-800 rounded-xl px-3 py-2">' +
+                                    '<div class="text-[11px] text-gray-400">권장 전선 굵기</div>' +
+                                    '<div class="text-xs sm:text-sm font-bold font-mono text-gray-100 mt-0.5 whitespace-nowrap">' +
+                                        wiring.wire +
+                                    '</div>' +
+                                '</div>' +
+                                '<div class="bg-slatebg-950/80 border border-slatebg-800 rounded-xl px-3 py-2">' +
+                                    '<div class="text-[11px] text-gray-400">권장 BMS 정격</div>' +
+                                    '<div class="text-xs sm:text-sm font-extrabold font-mono text-volt-amber mt-0.5 whitespace-nowrap">' +
+                                        bms.label + ' 이상' +
+                                    '</div>' +
+                                '</div>' +
+                            '</div>' +
+                        '</button>'
+                    );
+                }).join('');
+            }
+
+            // 전체 계산 및 화면 동기화 메인 함수
+            function recalculateAndRender() {
+                const effRatio = state.efficiency / 100;
+                const batteryPower = effRatio > 0 ? state.loadPower / effRatio : state.loadPower;
+
+                // STEP 1 인풋 및 슬라이더 동기화
+                const powerInput = byId('powerInput');
+                const powerSlider = byId('powerSlider');
+                const targetHoursInput = byId('targetHoursInput');
+                const hoursSlider = byId('hoursSlider');
+
+                if (powerInput && document.activeElement !== powerInput) {
+                    powerInput.value = Math.round(state.loadPower * 10) / 10;
+                }
+                if (powerSlider) {
+                    powerSlider.value = Math.min(state.loadPower, Number(powerSlider.max));
+                }
+
+                if (targetHoursInput && document.activeElement !== targetHoursInput) {
+                    targetHoursInput.value = state.targetHours;
+                }
+                if (hoursSlider) {
+                    hoursSlider.value = Math.min(state.targetHours, Number(hoursSlider.max));
+                }
+
+                updateStep1PresetStyles();
+
+                setText('batteryActualWattBadge', Math.round(batteryPower).toLocaleString() + ' W');
+                setText('step2WattSummary', Math.round(state.loadPower).toLocaleString() + 'W');
+                setText('step2HoursSummary', state.targetHours + '시간');
+
+                // STEP 2 비교 카드 렌더링
+                renderVoltageComparisonCards(batteryPower);
+
+                // STEP 3 리튬이온 / 리튬인산철 전환 탭 스타일
+                document.querySelectorAll('.chem-tab-btn').forEach(function (btn) {
+                    const isActive = btn.getAttribute('data-chem') === state.chemistry;
+                    if (isActive) {
+                        btn.className = state.chemistry === 'liion'
+                            ? 'chem-tab-btn px-3 py-2 rounded-lg text-xs font-bold transition whitespace-nowrap bg-cyan-500 text-slatebg-950 shadow'
+                            : 'chem-tab-btn px-3 py-2 rounded-lg text-xs font-bold transition whitespace-nowrap bg-volt-emerald text-slatebg-950 shadow';
+                    } else {
+                        btn.className = 'chem-tab-btn px-3 py-2 rounded-lg text-xs font-bold transition whitespace-nowrap text-gray-400 hover:text-gray-200';
+                    }
+                });
+
+                // STEP 3 선택 전압 상세 계산
+                const vInfo = getPackVoltageInfo(state.selectedVoltage, state.chemistry);
+                const contAmp = vInfo.actualV > 0 ? batteryPower / vInfo.actualV : 0;
+                const bmsSpec = getRecommendedBms(contAmp);
+                const wiringSpec = getWiringAndConnectorSpec(contAmp);
+
+                const requiredAh = state.dod > 0 ? (contAmp * state.targetHours) / state.dod : contAmp * state.targetHours;
+                const requiredWh = requiredAh * vInfo.actualV;
+
+                // 상단 선택 전압 표기
+                setText('step3VoltLabel', state.selectedVoltage + 'V 급 (' + vInfo.series + 'S · ' + vInfo.actualV.toFixed(1) + 'V)');
+
+                // 핵심 요약 지표 4칸 업데이트
+                setText('repContinuousAmp', contAmp.toFixed(2) + ' A');
+                setText('repActualVoltNote', '기준 전압 ' + vInfo.actualV.toFixed(1) + 'V (' + vInfo.series + 'S)');
+                setText('repSafeDesignAmp', bmsSpec.safeAmp.toFixed(1) + ' A');
+                setText('repRequiredAh', requiredAh.toFixed(1) + ' Ah');
+                setText('repDodNote', 'DoD ' + Math.round(state.dod * 100) + '% 반영');
+                setText('repRequiredWh', Math.round(requiredWh).toLocaleString() + ' Wh');
+                setText('repHoursNote', state.targetHours + '시간 구동 기준');
+
+                // BMS 스펙 추천 카드 업데이트
+                const repChemBadge = byId('repChemBadge');
+                if (repChemBadge) {
+                    if (state.chemistry === 'liion') {
+                        repChemBadge.textContent = '리튬이온 3.7V 기준';
+                        repChemBadge.className = 'text-[11px] sm:text-xs font-bold px-2.5 py-1 rounded-md bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 whitespace-nowrap shrink-0';
+                    } else {
+                        repChemBadge.textContent = '리튬인산철 3.2V 기준';
+                        repChemBadge.className = 'text-[11px] sm:text-xs font-bold px-2.5 py-1 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 whitespace-nowrap shrink-0';
+                    }
+                }
+
+                setText('repBmsSeries', vInfo.series + 'S (공칭 ' + vInfo.actualV.toFixed(1) + 'V)');
+                setText('repBmsRating', vInfo.series + 'S ' + bmsSpec.rating + 'A 이상 BMS');
+
+                const minChargeA = Math.max(1, requiredAh * 0.2);
+                const maxChargeA = Math.max(2, requiredAh * 0.5);
+                setText('repChargeCurrent', minChargeA.toFixed(1) + 'A ~ ' + maxChargeA.toFixed(1) + 'A');
+
+                // 배선 & 커넥터 추천 카드 업데이트
+                setText('repWireGauge', wiringSpec.wire);
+                setText('repConnector', wiringSpec.connector);
+                setText('repFuseBreaker', wiringSpec.fuse);
+
+                // 하단 팩 용량 구성 참고 (모바일 가독성 줄바꿈 반영)
+                setText('repRefAh', requiredAh.toFixed(1) + 'Ah');
+                const liionP = Math.max(1, Math.ceil(requiredAh / 5.0));
+                const lifepo4CylinderP = Math.max(1, Math.ceil(requiredAh / 6.0));
+                const lifepo4PrismaticP = Math.max(1, Math.ceil(requiredAh / 100.0));
+
+                const summaryEl = byId('repCellParallelSummary');
+                if (summaryEl) {
+                    summaryEl.innerHTML =
+                        '<div>• 리튬이온 21700(5Ah) 기준: <strong class="text-volt-cyan">' + vInfo.liionS + 'S ' + liionP + 'P</strong></div>' +
+                        '<div>• 인산철 32700(6Ah) 기준: <strong class="text-volt-emerald">' + vInfo.lifepo4S + 'S ' + lifepo4CylinderP + 'P</strong> / 각형 100Ah: <strong class="text-volt-emerald">' + vInfo.lifepo4S + 'S ' + lifepo4PrismaticP + 'P</strong></div>';
+                }
+            }
+
+            // 초기화 및 이벤트 바인딩 (이벤트 위임 포함)
+            function initApp() {
+                // 전역 클릭 위임으로 모든 버튼(프리셋, 전압 비교 카드, 화학계열 전환 탭) 100% 처리
+                document.addEventListener('click', function (e) {
+                    const target = e.target;
+                    if (!target || typeof target.closest !== 'function') return;
+
+                    // 1. 소비전력 프리셋 버튼
+                    const wattBtn = target.closest('.watt-preset');
+                    if (wattBtn) {
+                        const w = Number(wattBtn.getAttribute('data-watt'));
+                        if (!isNaN(w)) {
+                            state.loadPower = w;
+                            const pInput = byId('powerInput');
+                            if (pInput) pInput.value = w;
+                            recalculateAndRender();
+                        }
+                        return;
+                    }
+
+                    // 2. 목표 사용 시간 프리셋 버튼
+                    const hourBtn = target.closest('.hour-preset');
+                    if (hourBtn) {
+                        const h = Number(hourBtn.getAttribute('data-hours'));
+                        if (!isNaN(h)) {
+                            state.targetHours = h;
+                            const hInput = byId('targetHoursInput');
+                            if (hInput) hInput.value = h;
+                            recalculateAndRender();
+                        }
+                        return;
+                    }
+
+                    // 3. 변환 효율 프리셋 버튼
+                    const effBtn = target.closest('.eff-preset');
+                    if (effBtn) {
+                        const eff = Number(effBtn.getAttribute('data-eff'));
+                        if (!isNaN(eff)) {
+                            state.efficiency = eff;
+                            recalculateAndRender();
+                        }
+                        return;
+                    }
+
+                    // 4. 방전심도(DoD) 프리셋 버튼
+                    const dodBtn = target.closest('.dod-preset');
+                    if (dodBtn) {
+                        const dod = Number(dodBtn.getAttribute('data-dod'));
+                        if (!isNaN(dod)) {
+                            state.dod = dod;
+                            recalculateAndRender();
+                        }
+                        return;
+                    }
+
+                    // 5. STEP 2 전압별 비교 카드 선택
+                    const voltCard = target.closest('.volt-compare-card');
+                    if (voltCard) {
+                        const v = Number(voltCard.getAttribute('data-select-volt'));
+                        if (!isNaN(v)) {
+                            state.selectedVoltage = v;
+                            recalculateAndRender();
+                        }
+                        return;
+                    }
+
+                    // 6. STEP 3 리튬이온 / 리튬인산철 전환 탭
+                    const chemBtn = target.closest('.chem-tab-btn');
+                    if (chemBtn) {
+                        const chem = chemBtn.getAttribute('data-chem');
+                        if (chem === 'liion' || chem === 'lifepo4') {
+                            state.chemistry = chem;
+                            recalculateAndRender();
+                        }
+                        return;
+                    }
+                });
+
+                // 숫자 인풋 & 슬라이더 직접 입력 이벤트
+                const powerInput = byId('powerInput');
+                if (powerInput) {
+                    powerInput.addEventListener('input', function (e) {
+                        const val = parseFloat(e.target.value);
+                        state.loadPower = (!isNaN(val) && val >= 0) ? val : 0;
+                        recalculateAndRender();
+                    });
+                }
+
+                const powerSlider = byId('powerSlider');
+                if (powerSlider) {
+                    powerSlider.addEventListener('input', function (e) {
+                        state.loadPower = Number(e.target.value);
+                        if (powerInput) powerInput.value = state.loadPower;
+                        recalculateAndRender();
+                    });
+                }
+
+                const targetHoursInput = byId('targetHoursInput');
+                if (targetHoursInput) {
+                    targetHoursInput.addEventListener('input', function (e) {
+                        const val = parseFloat(e.target.value);
+                        state.targetHours = (!isNaN(val) && val > 0) ? val : 0.1;
+                        recalculateAndRender();
+                    });
+                }
+
+                const hoursSlider = byId('hoursSlider');
+                if (hoursSlider) {
+                    hoursSlider.addEventListener('input', function (e) {
+                        state.targetHours = Number(e.target.value);
+                        if (targetHoursInput) targetHoursInput.value = state.targetHours;
+                        recalculateAndRender();
+                    });
+                }
+
+                // 최초 렌더링
+                recalculateAndRender();
+            }
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', initApp);
+            } else {
+                initApp();
+            }
+        })();
+    </script>
+</body>
+</html>
